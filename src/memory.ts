@@ -2,11 +2,55 @@ import { closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readF
 import { dirname, join, resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
 
-export const NODE = 512;
-export const VIEW = 128_000;
-export const CAP = 30_000;
+/** The memory budgets, in bytes, as in Victor's recipe: one summary node, the whole view the model reads, one capped
+ * text (a tool result), and one zoom page. Each can be dialled down for a small device — a phone running a local model
+ * — through the environment, without editing this file: see `readBudgets`. */
+export const DEFAULT_BUDGET = { node: 512, view: 128_000, cap: 30_000, page: 25_000 } as const;
+export type BudgetName = keyof typeof DEFAULT_BUDGET;
+export type Budgets = { [K in BudgetName]: number };
+const BUDGET_ENV: Record<BudgetName, string> = { node: 'OPTCHAT_NODE', view: 'OPTCHAT_VIEW', cap: 'OPTCHAT_CAP', page: 'OPTCHAT_PAGE' };
+
+/** The budgets the environment asks for, over the defaults above. A value that is missing, or not a whole number of
+ * bytes above zero, falls back to its default; a view that cannot hold one node is raised to a node, and a page larger
+ * than the capped text is lowered to it, so a zoom never loses its middle. Each complaint warns once — this is read
+ * once, at import — rather than per message. Pure, so tests can pass their own environment. */
+export function readBudgets(env: NodeJS.ProcessEnv = process.env, warn: (message: string) => void = console.error): Budgets {
+  const budget: Budgets = { ...DEFAULT_BUDGET };
+  for (const name of Object.keys(DEFAULT_BUDGET) as BudgetName[]) {
+    const raw = env[BUDGET_ENV[name]];
+    if (raw === undefined || raw === '') continue;
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value <= 0) {
+      warn(`${BUDGET_ENV[name]}=${raw} is not a whole number of bytes above zero; using the default ${DEFAULT_BUDGET[name]}.`);
+      continue;
+    }
+    budget[name] = value;
+  }
+  if (budget.view < budget.node) {
+    warn(`OPTCHAT_VIEW=${budget.view} cannot hold one ${budget.node}-byte node; using ${budget.node}.`);
+    budget.view = budget.node;
+  }
+  if (budget.page > budget.cap) {
+    warn(`OPTCHAT_PAGE=${budget.page} is larger than the ${budget.cap}-byte capped text; using ${budget.cap}, so a zoom keeps its middle.`);
+    budget.page = budget.cap;
+  }
+  return budget;
+}
+
+/** The budgets in force: the defaults above, dialled by `OPTCHAT_NODE`, `OPTCHAT_VIEW`, `OPTCHAT_CAP` and
+ * `OPTCHAT_PAGE`. Read once here, so a bad value warns once. */
+export const BUDGET: Budgets = readBudgets();
+export const NODE = BUDGET.node;
+export const VIEW = BUDGET.view;
+export const CAP = BUDGET.cap;
 /** The most characters one zoom into a message returns, so a page stays under the tool output CAP instead of losing its middle. */
-export const PAGE = 25_000;
+export const PAGE = BUDGET.page;
+/** The effective budgets as one line for a status surface: each size, with its default when the environment dialled it away. */
+export function budgetLine(): string {
+  return (Object.keys(DEFAULT_BUDGET) as BudgetName[])
+    .map(name => `${name} ${BUDGET[name].toLocaleString('en-US')} B${BUDGET[name] === DEFAULT_BUDGET[name] ? '' : ` (default ${DEFAULT_BUDGET[name].toLocaleString('en-US')})`}`)
+    .join(' · ');
+}
 export const KINDS = ['user', 'talk', 'tool', 'echo', 'note', 'work'] as const;
 export type Kind = typeof KINDS[number];
 export interface Origin { source: 'claude' | 'claude-memory' | 'codex' | 'pi' | 'chatgpt'; conversation: string; message: string; title: string; project?: string }

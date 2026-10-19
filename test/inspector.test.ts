@@ -114,11 +114,11 @@ test('Tab cycles Agents, Usage and Activity; Activity is a memory gauge with an 
     assert.equal(title(), 'OptChat · personal · Agents');
     inspector.handleInput('\t'); assert.equal(title(), 'OptChat · personal · Usage');
     inspector.handleInput('\t'); assert.equal(title(), 'OptChat · personal · Activity');
-    assert.deepEqual(page(), ['Memory · 3 messages · view 97 KB / 128 KB', 'Settled', 'Agents · 0 running']);
+    assert.deepEqual(page(), ['Memory · 3 messages · view 97 KB / 128 KB', 'Settled', 'Budget · node 512 B · view 128,000 B · cap 30,000 B · page 25,000 B', 'Agents · 0 running']);
     progress = { done: 12, total: 40, retryIn: 7_000 }; fake.lastError = '429 rate_limit_error';
     children.history.records.set('run', { id: 'run', task: 'review', cwd: dir, model: 'test', thinking: 'high', parentSession: 'parent', depth: 1, started: Date.now(), state: 'running', guidance: [] });
-    assert.deepEqual(page(), ['Memory · 3 messages · view 97 KB / 128 KB', 'Catching up · 12 of 40 summaries  ███░░░░░░░', '429 rate_limit_error · retry in 7s',
-      'Agents · 1 running']);
+    assert.deepEqual(page(), ['Memory · 3 messages · view 97 KB / 128 KB', 'Catching up · 12 of 40 summaries  ███░░░░░░░', 'Budget · node 512 B · view 128,000 B · cap 30,000 B · page 25,000 B',
+      '429 rate_limit_error · retry in 7s', 'Agents · 1 running']);
     children.history.records.set('paused', { id: 'paused', task: 'wait', cwd: dir, model: 'test', thinking: 'high', parentSession: 'parent', depth: 1, started: Date.now(), state: 'paused', guidance: [] });
     assert.equal(page().at(-1), 'Agents · 1 running · 1 interrupted', 'an interrupted agent is neither running nor finished');
     inspector.handleInput('\t'); assert.equal(title(), 'OptChat · personal · Agents');
